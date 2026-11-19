@@ -1,0 +1,11 @@
+services:
+  icon-bot:
+    build: .
+    container_name: discord-icon-bot
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./data:/data
