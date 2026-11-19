@@ -3,8 +3,8 @@ DISCORD_TOKEN=
 # ID of the text channel where reminders will be sent
 REMINDER_CHANNEL_ID=
 
-# Role ID to be tagged
-ROLE_ID=
+# Role ID to be tagged in remainder message
+MOD_ROLE_ID=
 
 TIMEZONE=Asia/Kolkata
 
