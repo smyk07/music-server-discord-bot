@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from pathlib import Path
 
 import discord
 from discord import app_commands
@@ -16,7 +17,6 @@ class ReminderCog(commands.Cog):
     def __init__(
         self,
         bot: commands.Bot,
-        db_path: str,
         channel_id: int,
         role_id: int,
         timezone: ZoneInfo,
@@ -33,7 +33,7 @@ class ReminderCog(commands.Cog):
         self.reminder_hour = reminder_hour
         self.reminder_minute = reminder_minute
 
-        self.db = ReminderDB(db_path)
+        self.db = ReminderDB()
 
     async def cog_load(self):
         self.db.init_db()
@@ -147,7 +147,6 @@ async def setup(bot: commands.Bot):
     await bot.add_cog(
         ReminderCog(
             bot=bot,
-            db_path="data/reminders.db",
             channel_id=int(os.environ["REMINDER_CHANNEL_ID"]),
             role_id=int(os.environ["MOD_ROLE_ID"]),
             timezone=ZoneInfo(os.getenv("TIMEZONE", "Asia/Kolkata")),

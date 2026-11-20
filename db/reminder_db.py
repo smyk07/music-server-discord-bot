@@ -1,13 +1,15 @@
 import sqlite3
 from pathlib import Path
 
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "reminders.db"
+
 
 class ReminderDB:
-    def __init__(self, db_path: str):
-        self.db_path = db_path
+    def __init__(self):
+        self.db_path = DB_PATH
 
     def init_db(self):
-        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         with sqlite3.connect(self.db_path) as db:
             db.execute("""
