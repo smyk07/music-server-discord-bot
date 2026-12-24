@@ -6,6 +6,12 @@ REMINDER_CHANNEL_ID=
 # Role ID to be tagged in remainder message
 MOD_ROLE_ID=
 
+EXCHANGE_ROLE_ID=
+EXCHANGE_CHANNEL_ID=
+
+SPOTIFY_CLIENT_ID=
+SPOTIFY_CLIENT_SECRET=
+
 TIMEZONE=Asia/Kolkata
 
 # Reminder day (0 = Monday, 6 = Sunday)

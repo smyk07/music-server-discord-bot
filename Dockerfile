@@ -11,6 +11,7 @@ RUN uv sync --frozen --no-dev
 COPY bot.py .
 COPY cogs/ ./cogs/
 COPY db/ ./db/
+COPY services/ ./services/
 
 ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONUNBUFFERED=1

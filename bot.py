@@ -25,6 +25,8 @@ class RockCaveBot(commands.Bot):
         # Load cogs
         await self.load_extension("cogs.reminder")
         await self.load_extension("cogs.seticon")
+        await self.load_extension("cogs.exchange")
+        await self.load_extension("cogs.embed")
 
         # Synchronize slash commands.
         await self.tree.sync()
