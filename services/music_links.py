@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -341,42 +340,17 @@ def _pick_thumb(thumbnails: list[dict[str, Any]] | None, target: int = 226) -> s
             best, best_diff = url, diff
     return best
 
-def _spotify_image(images: list[dict[str, Any]] | None, target: int = 300) -> str | None:
-    if not images:
-        return None
-    best = None
-    best_diff = None
-    for image in images:
-        url = image.get("url")
-        if not url:
-            continue
-        width = image.get("width") or target
-        diff = abs(int(width) - target)
-        if best_diff is None or diff < best_diff:
-            best, best_diff = url, diff
-    return best
-
 def _apple_cover(url: str | None) -> str | None:
     if not url:
         return None
     return url.replace("100x100bb", "300x300bb")
 
 class MusicLinkResolver:
-    def __init__(
-        self,
-        spotify_client_id: str | None = None,
-        spotify_client_secret: str | None = None,
-        cache: LinkCache | None = None,
-    ):
-        self.spotify_client_id = (spotify_client_id or "").strip() or None
-        self.spotify_client_secret = (spotify_client_secret or "").strip() or None
+    def __init__(self, cache: LinkCache | None = None):
         self.cache = cache or LinkCache()
         self.cache.init_db()
 
         self._session: aiohttp.ClientSession | None = None
-        self._token: str | None = None
-        self._token_expiry: float = 0.0
-        self._spotify_blocked_until: float = 0.0
         self._yt: Any = None
         self._yt_failed = False
         self._scraper: Any = None
@@ -415,7 +389,7 @@ class MusicLinkResolver:
         except Exception:
             self._scraper_failed = True
             log.warning(
-                "spotifyscraper is not available; Spotify fallback disabled."
+                "spotifyscraper is not available; Spotify lookups disabled."
             )
         return self._scraper
 
@@ -452,12 +426,14 @@ class MusicLinkResolver:
         if entity is None:
             return None
 
+        failed = False
         for platform in PLATFORMS:
             if platform == entity.source or platform in entity.links:
                 continue
             try:
                 await self._search_platform(platform, entity)
             except Exception:
+                failed = True
                 log.exception(
                     "Failed to resolve %s link for %r (%s).",
                     platform,
@@ -465,7 +441,8 @@ class MusicLinkResolver:
                     entity.kind,
                 )
 
-        self.cache.set_entity(parsed.url, entity.to_dict())
+        if not failed:
+            self.cache.set_entity(parsed.url, entity.to_dict())
         self._remember(parsed.url, entity)
         return entity
 
@@ -499,100 +476,12 @@ class MusicLinkResolver:
             )
         return None
 
-    def _spotify_blocked(self) -> bool:
-        return time.monotonic() < self._spotify_blocked_until
-
-    async def _spotify_token(self) -> str | None:
-        if not self.spotify_client_id or not self.spotify_client_secret:
-            return None
-        if self._token and time.monotonic() < self._token_expiry - 60:
-            return self._token
-
-        session = self._get_session()
-        try:
-            async with session.post(
-                "https://accounts.spotify.com/api/token",
-                data={"grant_type": "client_credentials"},
-                auth=aiohttp.BasicAuth(
-                    self.spotify_client_id, self.spotify_client_secret
-                ),
-            ) as response:
-                if response.status != 200:
-                    body = await response.text()
-                    log.warning(
-                        "Spotify token request failed (%s): %s",
-                        response.status,
-                        body[:200],
-                    )
-                    self._spotify_blocked_until = time.monotonic() + 3600
-                    return None
-                data = await response.json()
-        except Exception:
-            log.exception("Spotify token request errored.")
-            return None
-
-        self._token = data.get("access_token")
-        self._token_expiry = time.monotonic() + int(data.get("expires_in", 3600))
-        return self._token
-
     @staticmethod
     def _api_key(prefix: str, path: str, params: dict[str, Any] | None) -> str:
         items = sorted((params or {}).items())
         return f"{prefix}:{path}?{urlencode(items)}"
 
-    async def _spotify_get(
-        self, path: str, params: dict[str, Any] | None = None
-    ) -> dict[str, Any] | None:
-        params = params or {}
-        key = self._api_key("spotify", path, params)
-        cached = self.cache.get_api(key)
-        if cached is not None:
-            return cached
-
-        if self._spotify_blocked():
-            return None
-        token = await self._spotify_token()
-        if not token:
-            return None
-
-        session = self._get_session()
-        try:
-            async with session.get(
-                "https://api.spotify.com/v1" + path,
-                params=params,
-                headers={"Authorization": f"Bearer {token}"},
-            ) as response:
-                if response.status == 401:
-                    self._token = None
-                    return None
-                if response.status == 403:
-                    body = await response.text()
-                    log.warning(
-                        "Spotify API forbidden (%s); falling back to public "
-                        "metadata for the next hour.",
-                        body[:160],
-                    )
-                    self._spotify_blocked_until = time.monotonic() + 3600
-                    return None
-                if response.status != 200:
-                    return None
-                data = await response.json()
-        except Exception:
-            log.exception("Spotify API request failed: %s", path)
-            return None
-
-        ttl = SEARCH_TTL if path == "/search" else LOOKUP_TTL
-        self.cache.set_api(key, data, ttl)
-        return data
-
     async def _fetch_spotify(self, parsed: ParsedLink) -> MusicEntity | None:
-        kind, spotify_id = parsed.kind, parsed.id
-        url = f"https://open.spotify.com/{kind}/{spotify_id}"
-
-        entity = await self._fetch_spotify_api(kind, spotify_id, url)
-        if entity is not None:
-            return entity
-
         entity = await self._fetch_spotify_scraper(parsed)
         if entity is not None:
             return entity
@@ -668,91 +557,6 @@ class MusicLinkResolver:
                 parsed.url,
             )
             return None
-
-    async def _fetch_spotify_api(
-        self, kind: str, spotify_id: str, url: str
-    ) -> MusicEntity | None:
-        if self._spotify_blocked():
-            return None
-
-        if kind == "album":
-            data = await self._spotify_get(
-                f"/albums/{spotify_id}", {"market": "US"}
-            )
-            if not data:
-                return None
-            return MusicEntity(
-                kind="album",
-                source="spotify",
-                source_url=url,
-                title=data.get("name") or "",
-                artists=[a["name"] for a in data.get("artists", []) if a.get("name")],
-                year=_year(data.get("release_date")),
-                cover_url=_spotify_image(data.get("images")),
-                track_count=data.get("total_tracks"),
-                links={
-                    "spotify": data.get("external_urls", {}).get("spotify", url)
-                },
-                confidence={"spotify": "exact"},
-            )
-
-        if kind == "track":
-            data = await self._spotify_get(
-                f"/tracks/{spotify_id}", {"market": "US"}
-            )
-            if not data:
-                return None
-            album = data.get("album") or {}
-            return MusicEntity(
-                kind="track",
-                source="spotify",
-                source_url=url,
-                title=data.get("name") or "",
-                artists=[a["name"] for a in data.get("artists", []) if a.get("name")],
-                year=_year(album.get("release_date")),
-                cover_url=_spotify_image(album.get("images")),
-                duration_ms=data.get("duration_ms"),
-                links={
-                    "spotify": data.get("external_urls", {}).get("spotify", url)
-                },
-                confidence={"spotify": "exact"},
-            )
-
-        if kind == "artist":
-            data = await self._spotify_get(f"/artists/{spotify_id}")
-            if not data:
-                return None
-            year = None
-            albums = await self._spotify_get(
-                f"/artists/{spotify_id}/albums",
-                {"include_groups": "album", "limit": 50, "market": "US"},
-            )
-            if albums:
-                years = [
-                    year
-                    for year in (
-                        _year(item.get("release_date"))
-                        for item in albums.get("items", [])
-                    )
-                    if year
-                ]
-                year = min(years) if years else None
-            name = data.get("name") or ""
-            return MusicEntity(
-                kind="artist",
-                source="spotify",
-                source_url=url,
-                title=name,
-                artists=[name] if name else [],
-                year=year,
-                cover_url=_spotify_image(data.get("images")),
-                links={
-                    "spotify": data.get("external_urls", {}).get("spotify", url)
-                },
-                confidence={"spotify": "exact"},
-            )
-
-        return None
 
     async def _spotify_oembed(self, url: str) -> dict[str, Any] | None:
         session = self._get_session()
@@ -1157,85 +961,8 @@ class MusicLinkResolver:
         if not entity.cover_url and best.get("cover"):
             entity.cover_url = best["cover"]
 
-    def _spotify_candidate(
-        self, item: dict[str, Any], kind: str
-    ) -> dict[str, Any] | None:
-        spotify_id = item.get("id")
-        if not spotify_id:
-            return None
-        url = (item.get("external_urls") or {}).get("spotify") or (
-            f"https://open.spotify.com/{kind}/{spotify_id}"
-        )
-        if kind == "album":
-            return {
-                "title": item.get("name") or "",
-                "artists": [
-                    a.get("name")
-                    for a in item.get("artists", [])
-                    if a.get("name")
-                ],
-                "year": _year(item.get("release_date")),
-                "track_count": item.get("total_tracks"),
-                "cover": _spotify_image(item.get("images")),
-                "url": url,
-            }
-        if kind == "track":
-            album = item.get("album") or {}
-            return {
-                "title": item.get("name") or "",
-                "artists": [
-                    a.get("name")
-                    for a in item.get("artists", [])
-                    if a.get("name")
-                ],
-                "year": _year(album.get("release_date")),
-                "duration_ms": item.get("duration_ms"),
-                "cover": _spotify_image(album.get("images")),
-                "url": url,
-            }
-        if kind == "artist":
-            return {
-                "title": item.get("name") or "",
-                "artists": [],
-                "cover": _spotify_image(item.get("images")),
-                "url": url,
-            }
-        return None
-
     async def _search_spotify(self, entity: MusicEntity):
-        if not self._spotify_blocked():
-            found = await self._search_spotify_api(entity)
-            if found:
-                return
         await self._search_spotify_scraper(entity)
-
-    async def _search_spotify_api(self, entity: MusicEntity) -> bool:
-        search_type = entity.kind
-        for query in self._queries(entity):
-            data = await self._spotify_get(
-                "/search",
-                {
-                    "q": query,
-                    "type": search_type,
-                    "limit": 8,
-                    "market": "US",
-                },
-            )
-            if not data:
-                continue
-            items = (
-                (data.get(f"{search_type}s") or {}).get("items") or []
-            )
-            candidates = [
-                self._spotify_candidate(item, entity.kind) for item in items
-            ]
-            best = self._choose(
-                entity, [c for c in candidates if c]
-            )
-            if best:
-                self._apply_best(entity, "spotify", best, best["url"])
-                return True
-        return False
 
     async def _search_spotify_scraper(self, entity: MusicEntity):
         client = self._get_scraper()
@@ -1248,7 +975,7 @@ class MusicLinkResolver:
             candidates = self.cache.get_api(cache_key)
             if candidates is None:
                 candidates = await self._scraper_candidates(
-                    client, kind, query
+                    client, entity, query
                 )
                 if candidates:
                     self.cache.set_api(
@@ -1262,8 +989,9 @@ class MusicLinkResolver:
                 return
 
     async def _scraper_candidates(
-        self, client, kind: str, query: str
+        self, client, entity: MusicEntity, query: str
     ) -> list[dict[str, Any]]:
+        kind = entity.kind
         search_types = {
             "album": ("album",),
             "track": ("track",),
@@ -1710,8 +1438,5 @@ _default_resolver: MusicLinkResolver | None = None
 def get_resolver() -> MusicLinkResolver:
     global _default_resolver
     if _default_resolver is None:
-        _default_resolver = MusicLinkResolver(
-            spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID"),
-            spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET"),
-        )
+        _default_resolver = MusicLinkResolver()
     return _default_resolver
