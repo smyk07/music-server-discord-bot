@@ -202,18 +202,23 @@ class ExchangeCog(commands.Cog):
         album_text = (
             album_details(owner_sub) if owner_sub else owner_url
         )
-        text = (
-            f"🎵 **Album Exchange pairing for {week}**\n\n"
-            f"You've been paired with <@{owner_id}>.\n"
-            f"Album: {album_text}\n\n"
-            f"Listen to it, then post your review with `/exchange-review` "
-            f"before {REVIEW_DEADLINE_TEXT}."
+        embed = discord.Embed(
+            title=f"🎵 Album Exchange pairing — {week}",
+            description=(
+                f"You've been paired with <@{owner_id}>.\n"
+                "Listen to their album, then post your review with "
+                f"`/exchange-review` before {REVIEW_DEADLINE_TEXT}."
+            ),
+            colour=discord.Colour.blurple(),
         )
+        embed.add_field(name="Album", value=album_text[:1024], inline=False)
+        if owner_sub and owner_sub.get("cover_url"):
+            embed.set_thumbnail(url=owner_sub["cover_url"])
 
         if member is not None:
             try:
                 await member.send(
-                    text,
+                    embed=embed,
                     allowed_mentions=discord.AllowedMentions(users=True),
                 )
                 return
@@ -223,7 +228,8 @@ class ExchangeCog(commands.Cog):
         channel = await self.get_channel()
         if channel is not None:
             await channel.send(
-                f"<@{user_id}> {text}",
+                content=f"<@{user_id}>",
+                embed=embed,
                 allowed_mentions=discord.AllowedMentions(users=True),
             )
 
@@ -338,7 +344,7 @@ class ExchangeCog(commands.Cog):
                 inline=True,
             )
             embed.add_field(
-                name="Album owner",
+                name="Submitter",
                 value=f"<@{review['owner_id']}>",
                 inline=True,
             )
@@ -348,6 +354,8 @@ class ExchangeCog(commands.Cog):
                 inline=True,
             )
             embed.add_field(name="Album", value=album_value[:1024], inline=False)
+            if owner_submission and owner_submission.get("cover_url"):
+                embed.set_thumbnail(url=owner_submission["cover_url"])
 
             await channel.send(
                 embed=embed,
