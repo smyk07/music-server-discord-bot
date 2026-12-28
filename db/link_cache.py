@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "links.db"
+from .paths import DB_PATH
 
 ENTITY_TTL = 30 * 24 * 3600
 LOOKUP_TTL = 30 * 24 * 3600

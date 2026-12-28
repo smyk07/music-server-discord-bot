@@ -1,8 +1,7 @@
 import json
 import sqlite3
-from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "exchange.db"
+from .paths import DB_PATH
 
 SUBMISSION_METADATA_COLUMNS = (
     ("title", "TEXT"),
@@ -20,8 +19,8 @@ WEEK_COLUMNS = {
 }
 
 class ExchangeDB:
-    def __init__(self):
-        self.db_path = DB_PATH
+    def __init__(self, db_path=None):
+        self.db_path = db_path or DB_PATH
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)

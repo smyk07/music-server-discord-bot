@@ -10,7 +10,7 @@ Discord bot for a music community: weekly icon-change reminders, weekly album ex
   - Odd submitter counts use a 3-way rotation; missed scheduled steps catch up after downtime.
 - `/embed` - resolves album, track or artist links across Spotify, Apple Music and YouTube Music, showing cover, title, artists, year and all 3 links.
 - `/exchange-simulate` - test commands for each exchange phase.
-- Results and API responses cached in `data/links.db`.
+- Results and API responses cached in the bot database.
 
 > **Offline-friendly:** schedule state is tracked per week in local SQLite, so if the bot is asleep or offline at a scheduled time, missed reminders, pairing and review publishing run automatically once it's back online. No external database or always-on hosting required.
 
@@ -57,5 +57,5 @@ docker compose up --build -d
 
 Logs: `docker compose logs -f` · Stop: `docker compose down`
 
-State persists in `./data` (`reminders.db`, `exchange.db`, `links.db`).
+State persists in `./data/bot.db` (SQLite, all tables in one file).
 </details>
