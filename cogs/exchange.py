@@ -214,6 +214,12 @@ class ExchangeCog(commands.Cog):
         embed.add_field(name="Album", value=album_text[:1024], inline=False)
         if owner_sub and owner_sub.get("cover_url"):
             embed.set_thumbnail(url=owner_sub["cover_url"])
+        if owner_sub and owner_sub.get("notes"):
+            embed.add_field(
+                name="Note from submitter",
+                value=owner_sub["notes"][:1024],
+                inline=False,
+            )
 
         if member is not None:
             try:
@@ -356,6 +362,12 @@ class ExchangeCog(commands.Cog):
             embed.add_field(name="Album", value=album_value[:1024], inline=False)
             if owner_submission and owner_submission.get("cover_url"):
                 embed.set_thumbnail(url=owner_submission["cover_url"])
+            if owner_submission and owner_submission.get("notes"):
+                embed.add_field(
+                    name="Note from submitter",
+                    value=owner_submission["notes"][:1024],
+                    inline=False,
+                )
 
             await channel.send(
                 embed=embed,
@@ -422,12 +434,14 @@ class ExchangeCog(commands.Cog):
         description="Submit your album for this week's album exchange.",
     )
     @app_commands.describe(
-        url="Spotify, Apple Music, or YouTube Music album link."
+        url="Spotify, Apple Music, or YouTube Music album link.",
+        notes="Optional note for the person paired with you.",
     )
     async def exchange_submit(
         self,
         interaction: discord.Interaction,
         url: str,
+        notes: str | None = None,
     ):
         now = self.now()
         week = current_week(now)
@@ -462,6 +476,9 @@ class ExchangeCog(commands.Cog):
             return
 
         existing = self.db.get_submission(week, interaction.user.id)
+        note_value = notes.strip() if notes and notes.strip() else None
+        if note_value is None and existing:
+            note_value = existing.get("notes")
         self.db.add_submission(
             week,
             interaction.user.id,
@@ -472,16 +489,22 @@ class ExchangeCog(commands.Cog):
             year=entity.year,
             cover_url=entity.cover_url,
             links=entity.links,
+            notes=note_value,
         )
 
         verb = "updated" if existing else "submitted"
+        embed = build_entity_embed(entity)
+        if note_value:
+            embed.add_field(
+                name="Your note", value=note_value[:1024], inline=False
+            )
         await interaction.followup.send(
             content=(
                 f"✅ Album {verb} for {week}. If this isn't the right "
                 "edition, submit a different link (you can change it until "
                 f"{SUBMIT_DEADLINE_TEXT})."
             ),
-            embed=build_entity_embed(entity),
+            embed=embed,
             ephemeral=True,
         )
 
@@ -598,6 +621,12 @@ class ExchangeCog(commands.Cog):
         embed.add_field(
             name="Review", value=review[:1024], inline=False
         )
+        if owner_submission and owner_submission.get("notes"):
+            embed.add_field(
+                name="Note from submitter",
+                value=owner_submission["notes"][:1024],
+                inline=False,
+            )
         if owner_submission and owner_submission.get("cover_url"):
             embed.set_thumbnail(url=owner_submission["cover_url"])
 
@@ -633,6 +662,12 @@ class ExchangeCog(commands.Cog):
             )
             if submission.get("cover_url"):
                 embed.set_thumbnail(url=submission["cover_url"])
+            if submission.get("notes"):
+                embed.add_field(
+                    name="Your note",
+                    value=submission["notes"][:1024],
+                    inline=False,
+                )
         else:
             embed.add_field(name="Submission", value="None", inline=False)
 
@@ -643,6 +678,11 @@ class ExchangeCog(commands.Cog):
                 if owner_submission
                 else "(unknown)"
             )
+            if owner_submission and owner_submission.get("notes"):
+                album = (
+                    f"{album}\n**Note from submitter:** "
+                    f"{owner_submission['notes']}"
+                )
             embed.add_field(
                 name="Paired with",
                 value=f"<@{pair['owner_id']}>\n{album}"[:1024],
@@ -768,12 +808,14 @@ class ExchangeCog(commands.Cog):
     @app_commands.describe(
         member="Member to add a fake submission for.",
         url="Spotify, Apple Music, or YouTube Music album link.",
+        notes="Optional note for the paired member.",
     )
     async def simulate_fake_submission(
         self,
         interaction: discord.Interaction,
         member: discord.Member,
         url: str,
+        notes: str | None = None,
     ):
         if not await self.simulate_guard(interaction):
             return
@@ -807,6 +849,7 @@ class ExchangeCog(commands.Cog):
             year=entity.year,
             cover_url=entity.cover_url,
             links=entity.links,
+            notes=notes.strip() if notes and notes.strip() else None,
         )
         await interaction.followup.send(
             f"Added fake submission for {member.mention} in {week}: "

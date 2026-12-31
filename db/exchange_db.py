@@ -9,6 +9,7 @@ SUBMISSION_METADATA_COLUMNS = (
     ("year", "INTEGER"),
     ("cover_url", "TEXT"),
     ("links_json", "TEXT"),
+    ("notes", "TEXT"),
 )
 
 WEEK_COLUMNS = {
@@ -160,14 +161,15 @@ class ExchangeDB:
         year: int | None = None,
         cover_url: str | None = None,
         links: dict[str, str] | None = None,
+        notes: str | None = None,
     ):
         with self._connect() as db:
             db.execute(
                 """
                 INSERT INTO exchange_submissions
                     (week_key, user_id, url, created_at, title,
-                     artists_json, year, cover_url, links_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     artists_json, year, cover_url, links_json, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (week_key, user_id)
                 DO UPDATE SET
                     url = excluded.url,
@@ -176,7 +178,8 @@ class ExchangeDB:
                     artists_json = excluded.artists_json,
                     year = excluded.year,
                     cover_url = excluded.cover_url,
-                    links_json = excluded.links_json
+                    links_json = excluded.links_json,
+                    notes = excluded.notes
                 """,
                 (
                     week_key,
@@ -188,6 +191,7 @@ class ExchangeDB:
                     year,
                     cover_url,
                     json.dumps(links or {}),
+                    notes,
                 ),
             )
 
