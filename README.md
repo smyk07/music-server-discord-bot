@@ -6,7 +6,7 @@ Discord bot for a music community: weekly icon-change reminders, weekly album ex
 
 - Weekly reminder to change the server icon, with `/seticon` for mods.
 - Album exchange: `/exchange-submit`, `/exchange-withdraw`, `/exchange-review`, `/exchange-status`.
-  - Submissions open Monday 12:00 AM, pairs formed Tuesday 12:00 AM (DMs with partner + album), reviews due Sunday 11:59 PM, posted Monday 12:00 AM (times in the configured `TIMEZONE`).
+  - Submissions open Monday 12:00 AM, pairs formed Tuesday 12:00 AM (anonymous DMs with partner's album), reviews due Sunday 11:59 PM, posted Monday 12:00 AM with names revealed (times in the configured `TIMEZONE`).
   - Odd submitter counts use a 3-way rotation; missed scheduled steps catch up after downtime.
 - `/embed` - resolves album, track or artist links across Spotify, Apple Music and YouTube Music, showing cover, title, artists, year and all 3 links.
 - `/exchange-simulate` - test commands for each exchange phase.

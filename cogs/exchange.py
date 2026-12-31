@@ -205,7 +205,8 @@ class ExchangeCog(commands.Cog):
         embed = discord.Embed(
             title=f"🎵 Album Exchange pairing — {week}",
             description=(
-                f"You've been paired with <@{owner_id}>.\n"
+                "You've been paired with an anonymous member. "
+                "Their identity will be revealed when reviews are published.\n"
                 "Listen to their album, then post your review with "
                 f"`/exchange-review` before {REVIEW_DEADLINE_TEXT}."
             ),
@@ -685,7 +686,7 @@ class ExchangeCog(commands.Cog):
                 )
             embed.add_field(
                 name="Paired with",
-                value=f"<@{pair['owner_id']}>\n{album}"[:1024],
+                value=f"Anonymous partner\n{album}"[:1024],
                 inline=False,
             )
         else:
