@@ -502,17 +502,30 @@ class ExchangeCog(commands.Cog):
             )
             return
 
-        if not self.db.remove_submission(week, interaction.user.id):
+        submission = self.db.get_submission(week, interaction.user.id)
+        if not submission or not self.db.remove_submission(
+            week, interaction.user.id
+        ):
             await interaction.response.send_message(
                 "You don't have a submission for this week.",
                 ephemeral=True,
             )
             return
 
-        await interaction.response.send_message(
-            "✅ Your submission for this week has been withdrawn.",
-            ephemeral=True,
+        embed = discord.Embed(
+            title=f"Album Exchange withdrawal — {week}",
+            description="Your submission for this week has been withdrawn.",
+            colour=discord.Colour.blurple(),
         )
+        embed.add_field(
+            name="Album",
+            value=album_details(submission)[:1024],
+            inline=False,
+        )
+        if submission.get("cover_url"):
+            embed.set_thumbnail(url=submission["cover_url"])
+
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @app_commands.command(
         name="exchange-review",
@@ -563,10 +576,35 @@ class ExchangeCog(commands.Cog):
         )
 
         verb = "updated" if existing else "submitted"
+
+        owner_submission = self.db.get_submission(week, pair["owner_id"])
+        album = (
+            album_details(owner_submission)
+            if owner_submission
+            else "(album no longer available)"
+        )
+        embed = discord.Embed(
+            title=f"Review {verb} — {week}",
+            description=(
+                f"All reviews will be posted in the channel after "
+                f"{REVIEW_DEADLINE_TEXT}. You can update it until then."
+            ),
+            colour=discord.Colour.blurple(),
+        )
+        embed.add_field(name="Album", value=album[:1024], inline=False)
+        embed.add_field(
+            name="Rating", value=f"{rating}/10", inline=True
+        )
+        embed.add_field(
+            name="Review", value=review[:1024], inline=False
+        )
+        if owner_submission and owner_submission.get("cover_url"):
+            embed.set_thumbnail(url=owner_submission["cover_url"])
+
         await interaction.response.send_message(
-            f"✅ Review {verb}! All reviews will be posted in the channel "
-            f"after {REVIEW_DEADLINE_TEXT}.",
+            embed=embed,
             ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
         )
 
     @app_commands.command(
@@ -582,33 +620,50 @@ class ExchangeCog(commands.Cog):
         pair = self.db.get_pair_for_reviewer(week, interaction.user.id)
         review = self.db.get_review(week, interaction.user.id)
 
-        lines = [f"**Album Exchange status for {week}**", ""]
+        embed = discord.Embed(
+            title=f"Album Exchange status — {week}",
+            colour=discord.Colour.blurple(),
+        )
 
         if submission:
-            lines.append(
-                "Submission: " + album_details(submission).replace("\n", " · ")
+            embed.add_field(
+                name="Submission",
+                value=album_details(submission)[:1024],
+                inline=False,
             )
+            if submission.get("cover_url"):
+                embed.set_thumbnail(url=submission["cover_url"])
         else:
-            lines.append("Submission: none")
+            embed.add_field(name="Submission", value="None", inline=False)
 
         if pair:
             owner_submission = self.db.get_submission(week, pair["owner_id"])
             album = (
-                album_details(owner_submission).replace("\n", " · ")
+                album_details(owner_submission)
                 if owner_submission
                 else "(unknown)"
             )
-            lines.append(f"Paired with: <@{pair['owner_id']}> — {album}")
+            embed.add_field(
+                name="Paired with",
+                value=f"<@{pair['owner_id']}>\n{album}"[:1024],
+                inline=False,
+            )
         else:
-            lines.append("Paired with: not paired yet")
+            embed.add_field(
+                name="Paired with", value="Not paired yet", inline=False
+            )
 
         if review:
-            lines.append(f"Review: submitted ({review['rating']}/10)")
+            embed.add_field(
+                name="Review",
+                value=f"Submitted ({review['rating']}/10)",
+                inline=False,
+            )
         else:
-            lines.append("Review: not submitted")
+            embed.add_field(name="Review", value="Not submitted", inline=False)
 
         await interaction.response.send_message(
-            "\n".join(lines),
+            embed=embed,
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )
